@@ -12,16 +12,23 @@ public static class DataTransfer
     public const string FileName = "sonara-backup.json";
     private const string Kind = "sonara-backup";
 
-    public static string Export(YtStore store, ImportStore imports, YtOverrides overrides, AppSettings settings) =>
-        new JsonObject
+    public static string Export(YtStore store, ImportStore imports, YtOverrides overrides, AppSettings settings)
+    {
+        // stesso formato di Android: il file va bene su tutti e due
+        var data = Connect.SyncData.Capture(store, imports, overrides, settings).ToJson();
+        var prefs = JsonNode.Parse(JsonSerializer.Serialize(settings, Persist.Options))!.AsObject();
+        prefs["fav_genres"] = settings.FavGenres;
+        prefs["fav_artists"] = Connect.Wire.Entries(settings.FavArtists).ToJsonString();
+        return new JsonObject
         {
             ["kind"] = Kind,
             ["version"] = 1,
-            ["library"] = store.ExportJson(),
-            ["imports"] = imports.ExportJson(),
-            ["sources"] = JsonSerializer.Serialize(overrides.All, Persist.Options),
-            ["settings"] = JsonNode.Parse(JsonSerializer.Serialize(settings, Persist.Options)),
+            ["library"] = data["library"]!.ToJsonString(),
+            ["imports"] = data["imports"]!.ToJsonString(),
+            ["sources"] = data["sources"]!.ToJsonString(),
+            ["settings"] = prefs,
         }.ToJsonString();
+    }
 
     /// <summary>Unisce il file a quanto c'è già. Restituisce il messaggio da mostrare, o null se il file non è un backup di Sonara.</summary>
     public static string? Import(YtStore store, ImportStore imports, YtOverrides overrides, AppSettings settings, string text)

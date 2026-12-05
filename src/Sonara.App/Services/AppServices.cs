@@ -1,6 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Sonara.Core;
 using Sonara.Core.Audio;
+using Sonara.Core.Connect;
 using Sonara.Core.Data;
 using Sonara.Core.Yt;
 
@@ -24,6 +25,8 @@ public sealed class AppServices
     public LyricsService Lyrics { get; }
     public LyricsAiService LyricsAi { get; }
     public DispatcherQueue UI { get; }
+    public ConnectHost ConnectHost { get; }
+    public ConnectServer Connect { get; }
 
     public AppServices(DispatcherQueue ui)
     {
@@ -43,12 +46,22 @@ public sealed class AppServices
         Player = new PlayerService(this);
         Lyrics = new LyricsService(this);
         LyricsAi = new LyricsAiService(this);
+        ConnectHost = new ConnectHost(this);
+        Connect = new ConnectServer(ConnectHost);
+        if (Settings.ConnectEnabled) StartConnect();
         I = this;
 
         // copia di riserva nella cartella dei download a ogni cambiamento
         void Backup() { try { Downloads.WriteBackup(Store, Imports); } catch (Exception) { } }
         Store.Changed += Backup;
         Imports.Changed += Backup;
+    }
+
+    /// <summary>Accende Sonara Connect; restituisce il messaggio di errore, o null se è andata.</summary>
+    public string? StartConnect()
+    {
+        try { Connect.Start(); return null; }
+        catch (Exception e) { Diag.Log($"Connect non parte: {e}"); return e.Message; }
     }
 
     public static void Init(DispatcherQueue ui) => new AppServices(ui);

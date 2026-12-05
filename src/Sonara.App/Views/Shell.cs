@@ -97,6 +97,7 @@ public sealed class Shell : UserControl
         Content = _root;
 
         Nav.Navigated += OnNav;
+        _a.ConnectHost.Applied += () => _a.RunUi(() => { BuildLists(); Nav.Refresh(); });
         _a.Store.Changed += BuildLists; _a.Imports.Changed += BuildLists;
         Loaded += (_, _) =>
         {

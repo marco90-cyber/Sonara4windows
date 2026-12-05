@@ -237,11 +237,12 @@ public sealed class YtStore
         Skips = Skips, TrackGenres = TrackGenres, ArtistGenres = ArtistGenres, Playlists = MyPlaylists,
     }, Persist.Options);
 
-    /// <summary>Unisce una copia di riserva a ciò che c'è; restituisce quanti elementi nuovi.</summary>
+    /// <summary>Unisce una copia di riserva (di Android o di Windows) a ciò che c'è; restituisce quanti elementi nuovi.</summary>
     public int MergeFrom(string text)
     {
-        var d = JsonSerializer.Deserialize<Dto>(text, Persist.Options);
-        if (d == null) return 0;
+        if (System.Text.Json.Nodes.JsonNode.Parse(text) is not System.Text.Json.Nodes.JsonObject json) return 0;
+        var d = new Connect.SyncData();
+        Connect.Wire.ReadLibrary(json, d);
         lock (_gate)
         {
             var fav = d.Favorites.Where(n => !IsFavorite(n.VideoId)).ToList();
@@ -252,7 +253,7 @@ public sealed class YtStore
             foreach (var p in d.Plays)
             {
                 if (!Plays.TryGetValue(p.Item.VideoId, out var cur)) { Plays[p.Item.VideoId] = p; newPlays++; }
-                else Plays[p.Item.VideoId] = new Play(cur.Item, Math.Max(cur.Count, p.Count), Math.Min(cur.FirstAt, p.FirstAt), Math.Max(cur.LastAt, p.LastAt));
+                else Plays[p.Item.VideoId] = new Play(cur.Item, Math.Max(cur.Count, p.Count), cur.FirstAt > 0 && p.FirstAt > 0 ? Math.Min(cur.FirstAt, p.FirstAt) : Math.Max(cur.FirstAt, p.FirstAt), Math.Max(cur.LastAt, p.LastAt));
             }
             Favorites = Favorites.Concat(fav).ToList();
             History = History.Concat(his).Take(300).ToList();
@@ -274,6 +275,32 @@ public sealed class YtStore
             Save();
             if (n > 0) TasteVersion++;
             return n;
+        }
+    }
+
+    // ------------------------------------------------------------------ Connect
+
+    internal void CopyTo(Connect.SyncData d)
+    {
+        lock (_gate)
+        {
+            d.Favorites = Favorites.ToList(); d.History = History.ToList(); d.Searches = Searches.ToList(); d.Saved = Saved.ToList();
+            d.Dislikes = Dislikes.ToList(); d.Plays = Plays.Values.ToList(); d.Playlists = MyPlaylists.ToList();
+            d.Skips = new(Skips); d.TrackGenres = new(TrackGenres); d.ArtistGenres = new(ArtistGenres);
+        }
+    }
+
+    /// <summary>Sostituisce tutto con i dati arrivati dalla sincronizzazione.</summary>
+    internal void Replace(Connect.SyncData d)
+    {
+        lock (_gate)
+        {
+            Favorites = d.Favorites.ToList(); History = d.History.ToList(); Searches = d.Searches.ToList(); Saved = d.Saved.ToList();
+            Dislikes = d.Dislikes.ToList(); Plays = d.Plays.GroupBy(p => p.Item.VideoId).ToDictionary(g => g.Key, g => g.First());
+            MyPlaylists = d.Playlists.ToList();
+            Skips = new(d.Skips); TrackGenres = new(d.TrackGenres); ArtistGenres = new(d.ArtistGenres);
+            TasteVersion++;
+            Save();
         }
     }
 

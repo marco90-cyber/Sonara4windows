@@ -54,7 +54,7 @@ public static class DurationDialog
             {
                 var b = new Button { Content = "Sostituisci" };
                 var pick = r.Pick; var item = r.Item;
-                b.Click += (_, _) => { a.Overrides.Set(item.VideoId, pick.Source.Item, false); b.Content = "Fatto"; b.IsEnabled = false; };
+                b.Click += (_, _) => { a.Overrides.Set(item.VideoId, pick.Source.Item, false, item); b.Content = "Fatto"; b.IsEnabled = false; };
                 Grid.SetColumn(b, 1); g.Children.Add(b);
             }
             body.Children.Add(g);

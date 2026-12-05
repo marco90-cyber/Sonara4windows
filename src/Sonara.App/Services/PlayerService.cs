@@ -32,6 +32,10 @@ public sealed class PlayerService : IDisposable
     /// <summary>Questo Windows non ha letto un file frammentato: da lì in poi i file si convertono in M4A normali prima di suonarli.</summary>
     private bool _flatten;
     private string _path = "";
+    /// <summary>Passaggio dal telefono: il brano <see cref="_startFor"/> riparte da <see cref="_startAt"/>, eventualmente in pausa.</summary>
+    private string? _startFor;
+    private TimeSpan _startAt;
+    private bool _startPaused;
     private long _loadToken;
 
     private List<Track> _items = new();
@@ -50,6 +54,7 @@ public sealed class PlayerService : IDisposable
     public event Action? QueueChanged;
     public event Action? PositionChanged;
     public event Action<string>? Error;
+    public event Action? VolumeChanged;
 
     public Track? Current => _pos >= 0 && _pos < _order.Count ? _a.Resolve(_items[_order[_pos]]) : null;
     public IReadOnlyList<Track> Upcoming => _order.Skip(_pos + 1).Select(i => _a.Resolve(_items[i])).ToList();
@@ -75,8 +80,14 @@ public sealed class PlayerService : IDisposable
             _a.Settings.Volume = Math.Clamp(value, 0, 1);
             if (_vol != null) _vol.Volume = (float)_a.Settings.Volume;
             _a.Settings.Save();
+            VolumeChanged?.Invoke();
         }
     }
+
+    /// <summary>Sta suonando, o suonerà appena il brano è pronto.</summary>
+    public bool WantsPlay => Loading ? !_startPaused : Playing;
+    /// <summary>La posizione da cui riprendere altrove (anche se il brano si sta ancora caricando).</summary>
+    public TimeSpan ResumePosition => _reader != null ? Position : _startFor != null && _startFor == Current?.VideoId ? _startAt : TimeSpan.Zero;
 
     // ------------------------------------------------------------------ coda
 
@@ -84,6 +95,7 @@ public sealed class PlayerService : IDisposable
     public void PlayList(IList<Track> list, int start = 0, bool shuffle = false)
     {
         if (list.Count == 0) return;
+        _startFor = null; _startPaused = false;
         _items = list.ToList();
         foreach (var x in _items) _a.AutoFix.Consider(x);
         // con "Casuale" attivo anche un brano scelto a mano parte dentro l'ordine casuale
@@ -95,6 +107,24 @@ public sealed class PlayerService : IDisposable
     }
 
     public void PlayOne(Track t) => PlayList(new[] { t }, 0);
+
+    /// <summary>
+    /// Riprende una coda arrivata da un altro dispositivo: nell'ordine ricevuto, dal brano e dal secondo indicati.
+    /// </summary>
+    public void PlayAt(IList<Track> list, int index, TimeSpan at, bool playing, bool shuffle)
+    {
+        if (list.Count == 0) return;
+        _items = list.ToList();
+        foreach (var x in _items) _a.AutoFix.Consider(x);
+        _order = Enumerable.Range(0, _items.Count).ToList();
+        _pos = Math.Clamp(index, 0, _items.Count - 1);
+        Shuffle = shuffle;
+        _startFor = _items[_pos].VideoId;
+        _startAt = at;
+        _startPaused = !playing;
+        QueueChanged?.Invoke();
+        _ = StartCurrentAsync();
+    }
 
     private void BuildOrder(int first)
     {
@@ -174,8 +204,21 @@ public sealed class PlayerService : IDisposable
 
     // ------------------------------------------------------------------ comandi
 
+    public void Pause()
+    {
+        if (Loading) { if (!_startPaused) TogglePlay(); }
+        else if (Playing) TogglePlay();
+    }
+
     public void TogglePlay()
     {
+        if (Loading && Current is Track loading)
+        {
+            if (_startFor != loading.VideoId) { _startFor = loading.VideoId; _startAt = TimeSpan.Zero; _startPaused = false; }
+            _startPaused = !_startPaused;
+            StateChanged?.Invoke();
+            return;
+        }
         if (_out == null) { if (Current != null) _ = StartCurrentAsync(); return; }
         if (Playing) { _out.Pause(); Playing = false; _timer.Stop(); }
         else { _out.Play(); Playing = true; _timer.Start(); }
@@ -254,6 +297,7 @@ public sealed class PlayerService : IDisposable
         _loadCts = new CancellationTokenSource();
         var ct = _loadCts.Token;
         _userStop = false; _counted = false; _playedSec = 0;
+        if (_startFor != t.VideoId) { _startFor = null; _startPaused = false; }
         Loading = true; Playing = false; QualityText = "";
         StateChanged?.Invoke();
         _a.Store.AddHistory(t);
@@ -350,10 +394,11 @@ public sealed class PlayerService : IDisposable
             if (token != Volatile.Read(ref _loadToken)) { output.Dispose(); reader.Dispose(); return; }
             _reader = reader; _vol = vol; _dsp = dsp; _out = output;
             QualityText = q;
-            output.Play();
-            Playing = true; Loading = false;
-            if (_retried == Current?.VideoId) { /* riscaricato e partito: va bene */ }
-            _timer.Start();
+            if (_startFor != null && _startFor == Current?.VideoId && _startAt > TimeSpan.Zero && _startAt < reader.TotalTime)
+                reader.CurrentTime = _startAt;
+            Loading = false;
+            if (_startPaused) { _startPaused = false; Playing = false; }
+            else { output.Play(); Playing = true; _timer.Start(); }
             StateChanged?.Invoke();
             PrefetchNext();
             MaybeExtendRadio();
@@ -375,7 +420,9 @@ public sealed class PlayerService : IDisposable
             if (_userStop || reader != _reader) return;
             if (e.Exception != null) Diag.Log($"Errore di riproduzione: {e.Exception}");
             // un brano che «finisce» subito non è finito davvero: prima si converte il file, poi lo si riscarica
-            if (_playedSec < 2 && Current is Track c && c.DurationSec > 20)
+            // chi riprende quasi in fondo al brano (passaggio dal telefono) finisce subito davvero
+            var nearEnd = _startFor != null && _startFor == Current?.VideoId && _startAt > reader.TotalTime - TimeSpan.FromSeconds(10);
+            if (_playedSec < 2 && !nearEnd && Current is Track c && c.DurationSec > 20)
             {
                 LogEarlyEnd(c);
                 if (!_flatten)
@@ -498,6 +545,7 @@ public sealed class PlayerService : IDisposable
         if (Playing)
         {
             _playedSec += 0.25;
+            if (_playedSec >= 2) _startFor = null;
             if (!_counted && _playedSec >= 30 && Current is Track t)
             {
                 _counted = true;

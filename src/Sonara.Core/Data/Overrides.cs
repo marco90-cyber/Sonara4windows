@@ -6,7 +6,8 @@ namespace Sonara.Core.Data;
 public sealed class YtOverrides
 {
     /// <param name="KeepOriginalMeta">tiene titolo, artista e copertina del brano originale</param>
-    public sealed record Over(string From, Track To, bool KeepOriginalMeta);
+    /// <param name="Orig">il brano com'era prima del cambio (serve ad Android per ripristinarlo)</param>
+    public sealed record Over(string From, Track To, bool KeepOriginalMeta, Track? Orig = null);
 
     private readonly string _path;
     private readonly object _gate = new();
@@ -34,14 +35,18 @@ public sealed class YtOverrides
             : o.To with { VideoId = t.VideoId };
     }
 
-    public void Set(string from, Track to, bool keepMeta)
+    public void Set(string from, Track to, bool keepMeta, Track? orig = null)
     {
         lock (_gate)
         {
-            All = All.Where(o => o.From != from).Append(new Over(from, to, keepMeta)).ToList();
+            orig = All.FirstOrDefault(o => o.From == from)?.Orig ?? orig;
+            All = All.Where(o => o.From != from).Append(new Over(from, to, keepMeta, orig)).ToList();
             Save();
         }
     }
+
+    /// <summary>Sostituisce l'elenco (sincronizzazione).</summary>
+    public void Replace(IEnumerable<Over> items) { lock (_gate) { All = items.ToList(); Save(); } }
 
     public void Remove(string from) { lock (_gate) { All = All.Where(o => o.From != from).ToList(); Save(); } }
     public void ClearAll() { lock (_gate) { All = new(); Save(); } }
@@ -49,8 +54,7 @@ public sealed class YtOverrides
     /// <summary>Unisce le sorgenti di un backup (quelle già presenti restano); restituisce quante sono nuove.</summary>
     public int MergeFrom(string text)
     {
-        var d = JsonSerializer.Deserialize<List<Over>>(text, Persist.Options);
-        if (d == null) return 0;
+        var d = Connect.Wire.ReadOverrides(System.Text.Json.Nodes.JsonNode.Parse(text));
         lock (_gate)
         {
             var add = d.Where(n => All.All(o => o.From != n.From)).ToList();

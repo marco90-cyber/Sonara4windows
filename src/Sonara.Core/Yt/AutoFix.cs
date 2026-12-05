@@ -81,7 +81,7 @@ public sealed class AutoFix
         var pick = DurationMatch.Best(t.Title, t.Artist, r.Seconds, cand);
         if (pick is { Sure: true } && Enabled() && !_ov.Has(id))
         {
-            _ov.Set(id, pick.Source.Item, false);
+            _ov.Set(id, pick.Source.Item, false, t);
             Applied?.Invoke(t, pick.Source.Item);
         }
         Mark(id);

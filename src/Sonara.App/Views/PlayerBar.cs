@@ -80,8 +80,10 @@ public sealed class PlayerBar : UserControl
 
         var p = _a.Player;
         void S() => Update();
-        p.StateChanged += S; _a.Store.Changed += S;
-        Unloaded += (_, _) => { p.StateChanged -= S; _a.Store.Changed -= S; };
+        // il volume può cambiare anche dal telefono
+        void V() { var v = p.Volume * 100; if (Math.Abs(_volume!.Value - v) >= 1) _volume.Value = v; }
+        p.StateChanged += S; _a.Store.Changed += S; p.VolumeChanged += V;
+        Unloaded += (_, _) => { p.StateChanged -= S; _a.Store.Changed -= S; p.VolumeChanged -= V; };
         Update();
     }
 

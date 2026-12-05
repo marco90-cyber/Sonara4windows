@@ -48,15 +48,18 @@ public sealed class ImportStore
 
     public void ClearAll() { lock (_gate) { All = new(); Save(); } }
 
+    /// <summary>Sostituisce l'elenco (sincronizzazione).</summary>
+    public void Replace(IEnumerable<Imp> items) { lock (_gate) { All = items.ToList(); Save(); } }
+
     public string ExportJson() => JsonSerializer.Serialize(new Dto { Items = All }, Persist.Options);
 
     public int MergeFrom(string text)
     {
-        var d = JsonSerializer.Deserialize<Dto>(text, Persist.Options);
-        if (d == null) return 0;
+        if (System.Text.Json.Nodes.JsonNode.Parse(text) is not System.Text.Json.Nodes.JsonObject json) return 0;
+        var d = Connect.Wire.ReadImports(json);
         lock (_gate)
         {
-            var add = d.Items.Where(n => All.All(i => i.Entry.BrowseId != n.Entry.BrowseId)).ToList();
+            var add = d.Where(n => All.All(i => i.Entry.BrowseId != n.Entry.BrowseId)).ToList();
             if (add.Count == 0) return 0;
             All = All.Concat(add).ToList();
             Save();

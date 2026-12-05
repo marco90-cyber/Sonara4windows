@@ -32,6 +32,8 @@ public sealed class AppSettings
     /// <summary>Doppio tocco sulla copertina = mi piace.</summary>
     public bool DoubleTapLike { get; set; } = true;
     public double Volume { get; set; } = 0.8;
+    /// <summary>Sonara Connect: il telefono sulla stessa rete può comandare questo PC.</summary>
+    public bool ConnectEnabled { get; set; }
     /// <summary>Dissolvenza tra i brani, in millisecondi (0 = spenta).</summary>
     public int CrossfadeMs { get; set; }
     /// <summary>Testo con AI: modello Whisper (Base o Small) e lingua (auto o codice).</summary>
@@ -75,13 +77,34 @@ public sealed class AppSettings
         Save();
     }
 
-    /// <summary>Applica le impostazioni di un backup (testo JSON) a queste.</summary>
+    /// <summary>
+    /// Applica le impostazioni di un backup (testo JSON) a queste: cambiano solo le voci presenti nel file.
+    /// Di un backup di Android si prendono i generi e gli artisti preferiti (il resto non ha senso su Windows).
+    /// </summary>
     public void ImportFrom(string json)
     {
-        var o = JsonSerializer.Deserialize<AppSettings>(json, Persist.Options);
-        if (o == null) return;
-        foreach (var p in typeof(AppSettings).GetProperties().Where(p => p.CanWrite && p.GetIndexParameters().Length == 0))
-            p.SetValue(this, p.GetValue(o));
+        if (System.Text.Json.Nodes.JsonNode.Parse(json) is not System.Text.Json.Nodes.JsonObject o) return;
+        var windows = o.Any(kv => kv.Key is "SettingsVersion" or "WelcomeDone");
+        if (windows)
+        {
+            var read = JsonSerializer.Deserialize<AppSettings>(json, Persist.Options);
+            if (read == null) return;
+            var present = o.Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in typeof(AppSettings).GetProperties().Where(p => p.CanWrite && p.GetIndexParameters().Length == 0))
+                // il collegamento col telefono riguarda solo questo computer
+                if (present.Contains(p.Name) && p.Name != nameof(ConnectEnabled)) p.SetValue(this, p.GetValue(read));
+        }
+        else
+        {
+            var genres = Connect.Wire.Str(o, "fav_genres");
+            if (genres.Length > 0) FavGenres = string.Join(",", Connect.SyncData.SplitGenres(FavGenres + "," + genres));
+            try
+            {
+                if (System.Text.Json.Nodes.JsonNode.Parse(Connect.Wire.Str(o, "fav_artists")) is System.Text.Json.Nodes.JsonArray a)
+                    FavArtists = FavArtists.Concat(Connect.Wire.ReadEntries(a)).GroupBy(e => e.BrowseId).Select(g => g.First()).ToList();
+            }
+            catch (JsonException) { }
+        }
         Save();
     }
 

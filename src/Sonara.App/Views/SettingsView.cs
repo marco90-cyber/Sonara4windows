@@ -67,8 +67,11 @@ public sealed class SettingsView : UserControl
         cache.SelectionChanged += (_, _) => { if (cache.SelectedIndex >= 0) { S.CacheMaxMb = mbs[cache.SelectedIndex]; S.Save(); } };
         r.Children.Add(Row("Dimensione massima", cache));
 
+        r.Children.Add(Sec("Sonara Connect"));
+        r.Children.Add(new ConnectSettings());
+
         r.Children.Add(Sec("Cambio computer"));
-        r.Children.Add(K.T("Un solo file con libreria, preferiti, gusti, playlist tue e importate, sorgenti cambiate e impostazioni. I brani scaricati non ci sono: si ritrovano scegliendo la stessa cartella dei download.", 12, Pal.Sub, false, 0));
+        r.Children.Add(K.T("Un solo file con libreria, preferiti, gusti, playlist tue e importate, sorgenti cambiate e impostazioni. Va bene anche per Sonara su Android. I brani scaricati non ci sono: si ritrovano scegliendo la stessa cartella dei download.", 12, Pal.Sub, false, 0));
         var xr = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         xr.Children.Add(K.Pill("Esporta…", ExportAsync, false, K.Download));
         xr.Children.Add(K.Pill("Importa…", ImportAsync, false, K.Folder));
@@ -126,7 +129,7 @@ public sealed class SettingsView : UserControl
             "L'app dimentica i brani scaricati e i loro gruppi. I file restano nella cartella, ma non si vedono più in Raccolta.", () => _a.Downloads.ForgetAll()),
         ("Resetta tutto", "Impostazioni e tutti i dati qui sopra",
             "Reimposta le impostazioni e cancella preferiti, salvati, cronologia, playlist tue e importate, sorgenti cambiate ed elenco dei download.\n\nI file audio scaricati non vengono toccati.",
-            () => { _a.Store.ClearAll(); _a.Imports.ClearAll(); _a.Overrides.ClearAll(); _a.Downloads.ForgetAll(); _a.Dsp = new Sonara.Core.Audio.DspSettings(); _a.Dsp.Save(); var d = new AppSettings(); d.Save(); }),
+            () => { _a.Store.ClearAll(); _a.Imports.ClearAll(); _a.Overrides.ClearAll(); _a.Downloads.ForgetAll(); _a.Connect.Stop(); _a.Dsp = new Sonara.Core.Audio.DspSettings(); _a.Dsp.Save(); var d = new AppSettings(); d.Save(); }),
     };
 
     private static void Restart()

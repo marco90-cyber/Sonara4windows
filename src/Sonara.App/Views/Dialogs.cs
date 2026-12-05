@@ -95,7 +95,7 @@ public static class SourceDialog
                     var pv = new Button { Content = "Ascolta" }; pv.Click += (_, _) => a.Player.PlayOne(c);
                     Grid.SetColumn(pv, 2); r.Children.Add(pv);
                     var use = new Button { Content = "Usa" };
-                    use.Click += (_, _) => { a.Overrides.Set(t.VideoId, c, keep.IsChecked == true); d.Hide(); };
+                    use.Click += (_, _) => { a.Overrides.Set(t.VideoId, c, keep.IsChecked == true, t); d.Hide(); };
                     Grid.SetColumn(use, 3); r.Children.Add(use);
                     list.Children.Add(r);
                 }
