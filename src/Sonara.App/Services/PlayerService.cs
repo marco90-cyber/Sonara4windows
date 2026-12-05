@@ -29,8 +29,9 @@ public sealed class PlayerService : IDisposable
     private double _playedSec;
     /// <summary>Brano già riscaricato una volta perché il file in cache era rovinato (per non ripetere all'infinito).</summary>
     private string? _retried;
-    /// <summary>L'uscita WASAPI ha chiuso un brano appena partito: da lì in poi si usa quella classica di Windows (WaveOut).</summary>
-    private bool _useWaveOut;
+    /// <summary>Questo Windows non ha letto un file frammentato: da lì in poi i file si convertono in M4A normali prima di suonarli.</summary>
+    private bool _flatten;
+    private string _path = "";
     private long _loadToken;
 
     private List<Track> _items = new();
@@ -270,7 +271,12 @@ public sealed class PlayerService : IDisposable
             }
             if (token != Volatile.Read(ref _loadToken)) { Diag.Log($"Avvio {t.VideoId}: sostituito da un altro brano dopo {sw.ElapsedMilliseconds} ms"); return; }
             Diag.Log($"File pronto {t.VideoId} ({Path.GetFileName(path)}) dopo {sw.ElapsedMilliseconds} ms");
-            await Task.Run(() => OpenAndPlay(path, kbps, token), ct).ConfigureAwait(false);
+            await Task.Run(() =>
+            {
+                if (_flatten) path = Flatten(t.VideoId, path);
+                _path = path;
+                OpenAndPlay(path, kbps, token);
+            }, ct).ConfigureAwait(false);
             Diag.Log($"In riproduzione {t.VideoId} dopo {sw.ElapsedMilliseconds} ms");
         }
         catch (OperationCanceledException) { Diag.Log($"Avvio {t.VideoId}: interrotto dopo {sw.ElapsedMilliseconds} ms"); }
@@ -356,7 +362,6 @@ public sealed class PlayerService : IDisposable
 
     private IWavePlayer CreateOutput()
     {
-        if (_useWaveOut) return new WaveOutEvent { DesiredLatency = 200 };
         if (_a.Settings.ExclusiveOutput) return new WasapiOut(AudioClientShareMode.Exclusive, 100);
         return new WasapiOut(AudioClientShareMode.Shared, 100);
     }
@@ -369,14 +374,14 @@ public sealed class PlayerService : IDisposable
         {
             if (_userStop || reader != _reader) return;
             if (e.Exception != null) Diag.Log($"Errore di riproduzione: {e.Exception}");
-            // un brano che «finisce» subito non è finito davvero: prima si cambia uscita audio, poi si riscarica il file
+            // un brano che «finisce» subito non è finito davvero: prima si converte il file, poi lo si riscarica
             if (_playedSec < 2 && Current is Track c && c.DurationSec > 20)
             {
                 LogEarlyEnd(c);
-                if (!_useWaveOut)
+                if (!_flatten)
                 {
-                    _useWaveOut = true;
-                    Diag.Log($"{c.VideoId}: riprovo con l'uscita audio di riserva (WaveOut)");
+                    _flatten = true;
+                    Diag.Log($"{c.VideoId}: riprovo convertendo il file in M4A normale");
                     _ = StartCurrentAsync();
                     return;
                 }
@@ -399,6 +404,23 @@ public sealed class PlayerService : IDisposable
         });
     }
 
+    /// <summary>La copia non frammentata del file (nella cache); se non serve o non riesce, il file com'è.</summary>
+    private static string Flatten(string videoId, string path)
+    {
+        try
+        {
+            var target = Path.Combine(Persist.CacheDir, videoId + ".flat.m4a");
+            if (!Mp4Defrag.Convert(path, target)) return path;
+            Diag.Log($"{videoId}: file convertito in M4A normale ({Mp4Defrag.Describe(target)})");
+            return target;
+        }
+        catch (Exception e)
+        {
+            Diag.Log($"{videoId}: conversione non riuscita: {e.Message}");
+            return path;
+        }
+    }
+
     /// <summary>Annota nel log tutto quello che serve a capire perché un brano si è chiuso appena partito.</summary>
     private void LogEarlyEnd(Track t)
     {
@@ -407,6 +429,7 @@ public sealed class PlayerService : IDisposable
             Diag.Log($"{t.VideoId} è finito dopo {_playedSec:0.#} s. Uscita {_out?.GetType().Name} (esclusiva: {_a.Settings.ExclusiveOutput}), " +
                      $"campioni letti {_dsp?.SamplesRead}, posizione {_reader?.Position}/{_reader?.Length} byte, durata file {_reader?.TotalTime}, attesa {t.DurationSec} s");
             Diag.Log($"  Formato file: {_reader?.WaveFormat}; formato uscita: {_out?.OutputWaveFormat}");
+            Diag.Log($"  Contenitore: {Mp4Defrag.Describe(_path)}");
             using var devices = new MMDeviceEnumerator();
             using var device = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
             Diag.Log($"  Dispositivo predefinito: «{device.FriendlyName}», formato di Windows: {device.AudioClient.MixFormat}");
