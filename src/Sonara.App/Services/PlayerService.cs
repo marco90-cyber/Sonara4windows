@@ -29,6 +29,8 @@ public sealed class PlayerService : IDisposable
     private double _playedSec;
     /// <summary>Brano già riscaricato una volta perché il file in cache era rovinato (per non ripetere all'infinito).</summary>
     private string? _retried;
+    /// <summary>L'uscita WASAPI ha chiuso un brano appena partito: da lì in poi si usa quella classica di Windows (WaveOut).</summary>
+    private bool _useWaveOut;
     private long _loadToken;
 
     private List<Track> _items = new();
@@ -324,8 +326,9 @@ public sealed class PlayerService : IDisposable
         var vol = new VolumeSampleProvider(dsp) { Volume = (float)_a.Settings.Volume };
         IWavePlayer output = CreateOutput();
         try { output.Init(vol); }
-        catch (Exception) when (output is WasapiOut)
+        catch (Exception first) when (output is WasapiOut)
         {
+            Diag.Log($"Uscita audio non inizializzata, riprovo in modalità condivisa: {first.Message}");
             output.Dispose();
             output = new WasapiOut(AudioClientShareMode.Shared, 100);
             output.Init(vol);
@@ -353,6 +356,7 @@ public sealed class PlayerService : IDisposable
 
     private IWavePlayer CreateOutput()
     {
+        if (_useWaveOut) return new WaveOutEvent { DesiredLatency = 200 };
         if (_a.Settings.ExclusiveOutput) return new WasapiOut(AudioClientShareMode.Exclusive, 100);
         return new WasapiOut(AudioClientShareMode.Shared, 100);
     }
@@ -364,18 +368,50 @@ public sealed class PlayerService : IDisposable
         _a.RunUi(() =>
         {
             if (_userStop || reader != _reader) return;
-            // un brano che «finisce» subito è un file rovinato: si riscarica una volta invece di saltare al successivo
-            if (e.Exception == null && _playedSec < 2 && Current is Track c && c.DurationSec > 20 && _retried != c.VideoId && _a.Downloads.FileOf(c.VideoId) == null)
+            if (e.Exception != null) Diag.Log($"Errore di riproduzione: {e.Exception}");
+            // un brano che «finisce» subito non è finito davvero: prima si cambia uscita audio, poi si riscarica il file
+            if (_playedSec < 2 && Current is Track c && c.DurationSec > 20)
             {
-                _retried = c.VideoId;
-                Diag.Log($"{c.VideoId} è finito dopo {_playedSec:0.#} s: file rovinato, lo riscarico");
-                _a.Resolver.Invalidate(_a.Overrides.Target(c.VideoId));
-                _ = StartCurrentAsync();
+                LogEarlyEnd(c);
+                if (!_useWaveOut)
+                {
+                    _useWaveOut = true;
+                    Diag.Log($"{c.VideoId}: riprovo con l'uscita audio di riserva (WaveOut)");
+                    _ = StartCurrentAsync();
+                    return;
+                }
+                if (_retried != c.VideoId && _a.Downloads.FileOf(c.VideoId) == null)
+                {
+                    _retried = c.VideoId;
+                    Diag.Log($"{c.VideoId}: riscarico il file");
+                    _a.Resolver.Invalidate(_a.Overrides.Target(c.VideoId));
+                    _ = StartCurrentAsync();
+                    return;
+                }
+                // saltare al successivo scorrerebbe tutta la coda senza suonare niente
+                Stop();
+                Error?.Invoke($"«{c.Title}» si ferma appena parte. Dettagli in Impostazioni → Registro (log) → Apri il log.");
+                StateChanged?.Invoke();
                 return;
             }
             if (e.Exception != null) Error?.Invoke("Errore di riproduzione: " + Short(e.Exception));
             Next(auto: true);
         });
+    }
+
+    /// <summary>Annota nel log tutto quello che serve a capire perché un brano si è chiuso appena partito.</summary>
+    private void LogEarlyEnd(Track t)
+    {
+        try
+        {
+            Diag.Log($"{t.VideoId} è finito dopo {_playedSec:0.#} s. Uscita {_out?.GetType().Name} (esclusiva: {_a.Settings.ExclusiveOutput}), " +
+                     $"campioni letti {_dsp?.SamplesRead}, posizione {_reader?.Position}/{_reader?.Length} byte, durata file {_reader?.TotalTime}, attesa {t.DurationSec} s");
+            Diag.Log($"  Formato file: {_reader?.WaveFormat}; formato uscita: {_out?.OutputWaveFormat}");
+            using var devices = new MMDeviceEnumerator();
+            using var device = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            Diag.Log($"  Dispositivo predefinito: «{device.FriendlyName}», formato di Windows: {device.AudioClient.MixFormat}");
+        }
+        catch (Exception x) { Diag.Log($"  Dettagli audio non leggibili: {x.Message}"); }
     }
 
     private string? _radioFor;
