@@ -284,11 +284,20 @@ public sealed class PlayerService : IDisposable
                 return;
             }
             Diag.Log($"Non riesco a suonare {t.VideoId} «{t.Title}»: {e}");
+            var net = NetError.Explain(e);
+            if (net != null)
+            {
+                _ = Task.Run(async () => Diag.Log(await NetError.ReportAsync().ConfigureAwait(false)));
+                net += " Dettagli in Impostazioni → Registro (log) → Apri il log.";
+            }
             _a.RunUi(() =>
             {
+                if (token != Volatile.Read(ref _loadToken)) return;
                 Loading = false; Playing = false;
-                Error?.Invoke($"Non riesco a suonare «{t.Title}»: {Short(e)}");
+                Error?.Invoke($"Non riesco a suonare «{t.Title}»: {net ?? Short(e)}");
                 StateChanged?.Invoke();
+                // senza rete fallirebbero anche i successivi: mi fermo qui
+                if (net != null) { _timer.Stop(); return; }
                 // se un brano non parte salto al successivo
                 if (_pos + 1 < _order.Count) Next();
             });
