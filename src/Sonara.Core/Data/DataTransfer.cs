@@ -17,8 +17,9 @@ public static class DataTransfer
         // stesso formato di Android: il file va bene su tutti e due
         var data = Connect.SyncData.Capture(store, imports, overrides, settings).ToJson();
         var prefs = JsonNode.Parse(JsonSerializer.Serialize(settings, Persist.Options))!.AsObject();
-        prefs["fav_genres"] = settings.FavGenres;
-        prefs["fav_artists"] = Connect.Wire.Entries(settings.FavArtists).ToJsonString();
+        // vuoti non si scrivono: sul telefono cancellerebbero quelli scelti là
+        if (settings.FavGenres.Length > 0) prefs["fav_genres"] = settings.FavGenres;
+        if (settings.FavArtists.Count > 0) prefs["fav_artists"] = Connect.Wire.Entries(settings.FavArtists).ToJsonString();
         return new JsonObject
         {
             ["kind"] = Kind,

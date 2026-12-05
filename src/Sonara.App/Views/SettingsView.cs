@@ -107,6 +107,7 @@ public sealed class SettingsView : UserControl
             {
                 if (!await K.Confirm(XamlRoot, tt + "?", ww + "\n\nNon si può annullare.", "Conferma")) return;
                 aa();
+                _a.Connect.ForgetSync();
                 Restart();
             }, Pal.Card, Pal.Hover, 10, new Thickness(14, 10, 14, 10)));
         }

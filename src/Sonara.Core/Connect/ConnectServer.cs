@@ -172,6 +172,17 @@ public sealed class ConnectServer : IDisposable
         PhonesChanged?.Invoke();
     }
 
+    /// <summary>Dopo un ripristino dei dati sul PC: la prossima sincronizzazione unisce e basta, sul telefono non si cancella niente.</summary>
+    public void ForgetSync()
+    {
+        lock (_gate)
+        {
+            foreach (var p in _config.Phones) p.SyncId = "";
+            _pending.Clear();
+            SaveConfig();
+        }
+    }
+
     private static string Hash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
 
     private (int, JsonObject) Pair(JsonObject body)
