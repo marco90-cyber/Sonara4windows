@@ -162,6 +162,88 @@ public class ConnectTests
         Assert.Equal("tel", Ids(host.Data.Favorites));
     }
 
+    private static SyncData Lists(params (string id, string[] songs)[] l) =>
+        new() { Playlists = l.Select(x => new MyPlaylist(x.id, "Nome " + x.id, x.songs.Select(T).ToList())).ToList() };
+
+    [Fact]
+    public void OverlayKeepsWhatIHaveAndAdds()
+    {
+        var mine = Fav("a", "b");
+        mine.Playlists = Lists(("p1", new[] { "x" })).Playlists;
+        var theirs = Fav("c");
+        theirs.Playlists = Lists(("p1", new[] { "y" }), ("p2", new[] { "z" })).Playlists;
+        // scelgo solo la playlist p2: i preferiti restano come sono e p1 non cambia
+        var sel = new Selection { Playlists = { "p2" } };
+        var r = SyncMerge.Overlay(mine, theirs, sel, false);
+        Assert.Equal("a,b", Ids(r.Favorites));
+        Assert.Equal(new[] { "p1", "p2" }, r.Playlists.Select(p => p.Id).OrderBy(s => s));
+        Assert.Equal("x", Ids(r.Playlists.Single(p => p.Id == "p1").Items));
+        // scelgo anche p1 tenendo le mie: i brani si uniscono
+        r = SyncMerge.Overlay(mine, theirs, new Selection { Playlists = { "p1" } }, false);
+        Assert.Equal(new[] { "x", "y" }, r.Playlists.Single(p => p.Id == "p1").Items.Select(t => t.VideoId).OrderBy(s => s));
+        Assert.Equal(1, r.Playlists.Count);
+    }
+
+    [Fact]
+    public void OverlayReplacesOnlyTheChosenParts()
+    {
+        var mine = Fav("a", "b");
+        mine.Saved.Add(new Entry(Kind.Albums, "al1", "Disco", "", ""));
+        var theirs = Fav("c");
+        var r = SyncMerge.Overlay(mine, theirs, new Selection { Favorites = true }, true);
+        Assert.Equal("c", Ids(r.Favorites));
+        Assert.Equal(1, r.Saved.Count);
+        r = SyncMerge.Overlay(mine, theirs, new Selection { Favorites = true }, false);
+        Assert.Equal(new[] { "a", "b", "c" }, r.Favorites.Select(t => t.VideoId).OrderBy(s => s));
+    }
+
+    [Fact]
+    public void FilterKeepsOnlyWhatIsChosen()
+    {
+        var d = Fav("a");
+        d.Dislikes.Add(T("d"));
+        d.Playlists = Lists(("p1", new[] { "x" }), ("p2", new[] { "y" })).Playlists;
+        var f = d.Filter(new Selection { Playlists = { "p2" } });
+        Assert.Equal(0, f.Favorites.Count);
+        Assert.Equal(0, f.Dislikes.Count);
+        Assert.Equal("p2", f.Playlists.Single().Id);
+    }
+
+    [Fact]
+    public void BackupFileCanBeChosenPieceByPiece()
+    {
+        var d = Fav("a", "b");
+        d.Playlists = Lists(("p1", new[] { "x" }), ("p2", new[] { "y" })).Playlists;
+        d.FavGenres.Add("rock");
+        var text = DataTransfer.ExportSelected(d, new Selection { Favorites = true, Taste = true, Playlists = { "p2" } });
+        var back = DataTransfer.Read(text)!;
+        Assert.Equal("a,b", Ids(back.Favorites));
+        Assert.Equal("p2", back.Playlists.Single().Id);
+        Assert.Equal("rock", back.FavGenres.Single());
+        Assert.True(DataTransfer.Read("{}") == null);
+    }
+
+    [Fact]
+    public async Task PushOfSomePlaylistsLeavesTheRestOfThePc()
+    {
+        var pc = new FakeHost { Data = Fav("pc") };
+        pc.Data.Playlists = Lists(("p1", new[] { "x" })).Playlists;
+        using var server = new ConnectServer(pc, TempDir(), "PC") { Log = _ => { } };
+        server.Start(0, -1);
+        using var h = new HttpClient();
+        var url = $"http://127.0.0.1:{server.Port}";
+        var code = server.NewCode();
+        var token = (await Send(h, url + "/pair", new() { ["code"] = code, ["deviceId"] = "d1" })).Body["token"]!.GetValue<string>();
+        var phone = Fav("tel");
+        phone.Playlists = Lists(("p9", new[] { "n" })).Playlists;
+        var sel = new Selection { Playlists = { "p9" } };
+        var r = await Send(h, url + "/sync", new() { ["mode"] = "push", ["select"] = sel.ToJson(), ["replace"] = false, ["data"] = phone.Filter(sel).ToJson() }, token);
+        Assert.Equal(2, (int)r.Body["proto"]!.GetValue<long>());
+        await Send(h, url + "/commit", new() { ["id"] = r.Body["id"]!.GetValue<string>() }, token);
+        Assert.Equal("pc", Ids(pc.Data.Favorites));
+        Assert.Equal(new[] { "p1", "p9" }, pc.Data.Playlists.Select(p => p.Id).OrderBy(s => s));
+    }
+
     [Fact]
     public void AnswersOnlyTheLocalNetwork()
     {

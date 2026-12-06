@@ -122,6 +122,43 @@ public static class SyncMerge
         return m;
     }
 
+    /// <summary>
+    /// Mette in <paramref name="current"/> le parti scelte di <paramref name="incoming"/>: con <paramref name="replace"/> al posto di quelle
+    /// che ci sono, altrimenti aggiungendole (quello che c'è già resta). Le parti non scelte non cambiano.
+    /// </summary>
+    public static SyncData Overlay(SyncData current, SyncData incoming, Selection sel, bool replace)
+    {
+        var union = Merge(null, current, incoming);
+        var d = current.Filter(Selection.All(current));
+        d.Skips = new(current.Skips); d.TrackGenres = new(current.TrackGenres); d.ArtistGenres = new(current.ArtistGenres);
+        if (sel.Favorites) d.Favorites = replace ? incoming.Favorites.ToList() : union.Favorites;
+        if (sel.Saved) d.Saved = replace ? incoming.Saved.ToList() : union.Saved;
+        if (sel.Sources) d.Overrides = replace ? incoming.Overrides.ToList() : union.Overrides;
+        if (sel.Taste)
+        {
+            var src = replace ? incoming : union;
+            d.Dislikes = src.Dislikes.ToList(); d.History = src.History.ToList(); d.Searches = src.Searches.ToList(); d.Plays = src.Plays.ToList();
+            d.Skips = new(src.Skips); d.TrackGenres = new(src.TrackGenres); d.ArtistGenres = new(src.ArtistGenres);
+            d.FavGenres = src.FavGenres.ToList(); d.FavArtists = src.FavArtists.ToList();
+        }
+        d.Playlists = PutById(current.Playlists, sel.Playlists, replace ? incoming.Playlists : union.Playlists, incoming.Playlists, p => p.Id);
+        d.Imports = PutById(current.Imports, sel.Imports, replace ? incoming.Imports : union.Imports, incoming.Imports, i => i.Entry.BrowseId);
+        var liked = d.Favorites.Select(t => t.VideoId).ToHashSet();
+        d.Dislikes = d.Dislikes.Where(t => !liked.Contains(t.VideoId)).ToList();
+        return d;
+    }
+
+    /// <summary>Gli elementi scelti (per id) presi da <paramref name="source"/> al posto di quelli di <paramref name="current"/>; i nuovi vanno in cima.</summary>
+    private static List<T> PutById<T>(List<T> current, HashSet<string> ids, List<T> source, List<T> incoming, Func<T, string> key)
+    {
+        var fresh = source.Where(x => ids.Contains(key(x))).ToDictionary(key);
+        var have = incoming.Select(key).ToHashSet();
+        var result = current.Select(x => ids.Contains(key(x)) && fresh.TryGetValue(key(x), out var n) ? n : x).ToList();
+        var known = current.Select(key).ToHashSet();
+        var added = incoming.Where(x => ids.Contains(key(x)) && !known.Contains(key(x)) && fresh.ContainsKey(key(x))).Select(x => fresh[key(x)]);
+        return added.Concat(result).ToList();
+    }
+
     /// <summary>Cosa cambia passando da <paramref name="from"/> a <paramref name="to"/>.</summary>
     public static SyncCount Count(SyncData from, SyncData to)
     {

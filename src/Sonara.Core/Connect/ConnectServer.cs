@@ -266,7 +266,7 @@ public sealed class ConnectServer : IDisposable
         }
     }
 
-    private JsonObject Identity() => new() { ["app"] = "sonara", ["id"] = _config.PcId, ["name"] = PcName, ["port"] = Port };
+    private JsonObject Identity() => new() { ["app"] = "sonara", ["id"] = _config.PcId, ["name"] = PcName, ["port"] = Port, ["proto"] = 2 };
 
     // ------------------------------------------------------------------ sincronizzazione
 
@@ -291,7 +291,14 @@ public sealed class ConnectServer : IDisposable
                 try { if (JsonNode.Parse(await File.ReadAllTextAsync(BasePath(phone.Id))) is JsonObject b) origin = SyncData.FromJson(b); }
                 catch (JsonException) { }
             }
-            var result = mode switch { "push" => mine, "pull" => pc, _ => SyncMerge.Merge(origin, mine, pc) };
+            // il telefono può mandare solo certe parti (e chiedere di tenere o sostituire quelle che ci sono)
+            var select = Wire.Obj(body, "select") is { } s ? Selection.FromJson(s) : null;
+            var result = mode switch
+            {
+                "push" => select != null ? SyncMerge.Overlay(pc, mine, select, Wire.Bool(body, "replace")) : mine,
+                "pull" => pc,
+                _ => SyncMerge.Merge(origin, mine, pc),
+            };
             var id = Guid.NewGuid().ToString("N");
             lock (_gate) _pending[phone.Id] = new Pending(id, mode, pc, result);
             var onPhone = SyncMerge.Count(mine, result);
@@ -299,7 +306,7 @@ public sealed class ConnectServer : IDisposable
             Log($"Connect: {mode} con «{phone.Name}» (prima volta: {origin == null}): telefono +{onPhone.Added} -{onPhone.Removed}, PC +{onPc.Added} -{onPc.Removed}");
             return Ok(new JsonObject
             {
-                ["id"] = id, ["data"] = result.ToJson(), ["first"] = origin == null,
+                ["id"] = id, ["data"] = result.ToJson(), ["first"] = origin == null, ["proto"] = 2,
                 ["phone"] = new JsonObject { ["added"] = onPhone.Added, ["removed"] = onPhone.Removed },
                 ["pc"] = new JsonObject { ["added"] = onPc.Added, ["removed"] = onPc.Removed },
             });
@@ -327,12 +334,13 @@ public sealed class ConnectServer : IDisposable
                 });
                 if (change.Added + change.Removed > 0) Synced?.Invoke($"Sincronizzato con «{phone.Name}»: +{change.Added}, −{change.Removed}");
             }
-            Persist.WriteAtomic(BasePath(phone.Id), p.Result.ToJson().ToJsonString());
+            // solo «Sincronizza» lascia un punto di partenza per capire cosa è stato tolto: un trasferimento parziale no
+            if (p.Mode == "sync") Persist.WriteAtomic(BasePath(phone.Id), p.Result.ToJson().ToJsonString());
             lock (_gate)
             {
                 _pending.Remove(phone.Id);
                 var stored = _config.Phones.FirstOrDefault(x => x.Id == phone.Id);
-                if (stored != null) { stored.SyncId = p.Id; SaveConfig(); }
+                if (stored != null && p.Mode == "sync") { stored.SyncId = p.Id; SaveConfig(); }
             }
             return Ok();
         }

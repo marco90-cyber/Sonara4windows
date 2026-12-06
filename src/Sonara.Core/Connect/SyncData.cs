@@ -23,6 +23,25 @@ public sealed class SyncData
     public List<string> FavGenres { get; set; } = new();
     public List<Entry> FavArtists { get; set; } = new();
 
+    /// <summary>Solo le parti scelte; il resto è vuoto.</summary>
+    public SyncData Filter(Selection s) => new()
+    {
+        Favorites = s.Favorites ? Favorites.ToList() : new(),
+        Saved = s.Saved ? Saved.ToList() : new(),
+        Overrides = s.Sources ? Overrides.ToList() : new(),
+        Playlists = Playlists.Where(p => s.Playlists.Contains(p.Id)).ToList(),
+        Imports = Imports.Where(i => s.Imports.Contains(i.Entry.BrowseId)).ToList(),
+        Dislikes = s.Taste ? Dislikes.ToList() : new(),
+        History = s.Taste ? History.ToList() : new(),
+        Searches = s.Taste ? Searches.ToList() : new(),
+        Plays = s.Taste ? Plays.ToList() : new(),
+        Skips = s.Taste ? new(Skips) : new(),
+        TrackGenres = s.Taste ? new(TrackGenres) : new(),
+        ArtistGenres = s.Taste ? new(ArtistGenres) : new(),
+        FavGenres = s.Taste ? FavGenres.ToList() : new(),
+        FavArtists = s.Taste ? FavArtists.ToList() : new(),
+    };
+
     public JsonObject ToJson()
     {
         var byId = Index();

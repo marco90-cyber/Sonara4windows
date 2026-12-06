@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Sonara.App.Services;
 using Sonara.App.Ui;
 using Sonara.Core;
+using Sonara.Core.Connect;
 using Sonara.Core.Data;
 
 namespace Sonara.App.Views;
@@ -75,6 +76,11 @@ public sealed class SettingsView : UserControl
         var xr = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         xr.Children.Add(K.Pill("Esporta…", ExportAsync, false, K.Download));
         xr.Children.Add(K.Pill("Importa…", ImportAsync, false, K.Folder));
+        r.Children.Add(xr);
+        r.Children.Add(K.T("Oppure scegli cosa passare: i preferiti, una playlist, i gusti… e se tenere quello che hai già.", 12, Pal.Sub, false, 0));
+        xr = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        xr.Children.Add(K.Pill("Esporta a scelta…", ExportSomeAsync, false, K.Download));
+        xr.Children.Add(K.Pill("Importa a scelta…", ImportSomeAsync, false, K.Folder));
         r.Children.Add(xr);
 
         r.Children.Add(Sec("Registro (log)"));
@@ -153,6 +159,47 @@ public sealed class SettingsView : UserControl
             await K.Info(XamlRoot, "Esportato", "Il file è pronto: portalo sull'altro computer e usa «Importa…».");
         }
         catch (Exception e) { await K.Info(XamlRoot, "Esportazione non riuscita", e.Message); }
+    }
+
+    private async void ExportSomeAsync()
+    {
+        try
+        {
+            var all = SyncData.Capture(_a.Store, _a.Imports, _a.Overrides, S);
+            var pick = await TransferDialog.ShowAsync(XamlRoot, "Esporta a scelta", "Scegli cosa mettere nel file.", all, false, "Esporta…");
+            if (pick is not { } p) return;
+            var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "sonara-selezione", SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
+            picker.FileTypeChoices.Add("Backup di Sonara", new List<string> { ".json" });
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, FolderPick.Hwnd);
+            var f = await picker.PickSaveFileAsync();
+            if (f == null) return;
+            await File.WriteAllTextAsync(f.Path, DataTransfer.ExportSelected(all, p.Sel));
+            await K.Info(XamlRoot, "Esportato", "Il file è pronto: si importa anche da Sonara su Android.");
+        }
+        catch (Exception e) { await K.Info(XamlRoot, "Esportazione non riuscita", e.Message); }
+    }
+
+    private async void ImportSomeAsync()
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
+            picker.FileTypeFilter.Add(".json");
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, FolderPick.Hwnd);
+            var f = await picker.PickSingleFileAsync();
+            if (f == null) return;
+            var incoming = DataTransfer.Read(await File.ReadAllTextAsync(f.Path));
+            if (incoming == null) { await K.Info(XamlRoot, "File non valido", "Questo non è un backup di Sonara."); return; }
+            var pick = await TransferDialog.ShowAsync(XamlRoot, "Importa a scelta", "Scegli cosa prendere dal file.", incoming, true, "Importa");
+            if (pick is not { } p) return;
+            var now = SyncData.Capture(_a.Store, _a.Imports, _a.Overrides, S);
+            var result = SyncMerge.Overlay(now, incoming, p.Sel, p.Replace);
+            var c = SyncMerge.Count(now, result);
+            result.Apply(_a.Store, _a.Imports, _a.Overrides, S);
+            Nav.Refresh();
+            await K.Info(XamlRoot, "Importato", $"{c.Added} elementi aggiunti, {c.Removed} tolti.");
+        }
+        catch (Exception e) { await K.Info(XamlRoot, "Importazione non riuscita", e.Message); }
     }
 
     private async void ImportAsync()
