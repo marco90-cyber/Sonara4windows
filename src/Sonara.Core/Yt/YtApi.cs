@@ -101,7 +101,7 @@ public static class YtApi
 
     /// <summary>Cerca brani (solo canzoni), su più pagine. <paramref name="progress"/> riceve l'elenco parziale dopo ogni pagina.</summary>
     public static async Task<List<Track>> SearchSongsAsync(string query, int maxPages = 4, Action<List<Track>>? progress = null, CancellationToken ct = default)
-        => await SearchTracksAsync(query, FilterSongs, maxPages, progress, ct).ConfigureAwait(false);
+        => TrackFilter.Limit(await SearchTracksAsync(query, FilterSongs, maxPages, progress == null ? null : l => progress(TrackFilter.Limit(l)), ct).ConfigureAwait(false));
 
     /// <summary>Cerca i video musicali (per «Cambia sorgente»).</summary>
     public static async Task<List<Track>> SearchVideosAsync(string query, int maxPages = 2, CancellationToken ct = default)
@@ -239,7 +239,7 @@ public static class YtApi
             if (next == null) break;
             json = await BrowseAsync(null, next, ct: ct).ConfigureAwait(false);
         }
-        return res.GroupBy(s => s.Title).Select(g => g.First()).ToList();
+        return TrackFilter.Limit(res.GroupBy(s => s.Title).Select(g => g.First()).ToList());
     }
 
     /// <summary>I filtri in alto («Relax», «Energia pura»…) e gli scaffali della pagina <paramref name="params"/>.</summary>
@@ -255,7 +255,7 @@ public static class YtApi
         }
         var shelves = J.Collect(json, "musicCarouselShelfRenderer").Select(ParseShelf).Where(s => s != null).Cast<Shelf>()
             .GroupBy(s => s.Title).Select(g => g.First()).ToList();
-        return (chips.GroupBy(c => c.Title).Select(g => g.First()).ToList(), shelves);
+        return (chips.GroupBy(c => c.Title).Select(g => g.First()).ToList(), TrackFilter.Limit(shelves));
     }
 
     /// <summary>Generi e atmosfere. Le voci hanno id «cat:browseId|params» e si aprono con <see cref="CategoryAsync"/>.</summary>
@@ -327,7 +327,7 @@ public static class YtApi
             var dur = J.Str(o["lengthText"]?["runs"]?[0]?["text"]);
             res.Add(new Track(id, title, artist, ParseDuration(dur), ThumbOf(o["thumbnail"])));
         }
-        return res;
+        return TrackFilter.Limit(res);
     }
 
     // ------------------------------------------------------------------ lettura delle risposte

@@ -33,6 +33,7 @@ public sealed class AppServices
         UI = ui;
         Settings = AppSettings.Load();
         YtApi.Country = Settings.EffectiveCountry();
+        TrackFilter.Minutes = () => Settings.MaxTrackMin;
         Store = new YtStore();
         Imports = new ImportStore();
         Runner = new ImportRunner(Imports);

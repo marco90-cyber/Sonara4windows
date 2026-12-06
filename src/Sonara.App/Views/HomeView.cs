@@ -88,8 +88,8 @@ public sealed class HomeView : UserControl
         var forYou = C.Mixes.Concat(C.Weekly != null ? new[] { C.Weekly } : Array.Empty<ForYouMix>()).ToList();
         if (forYou.Count > 0) _body.Children.Add(MixRow(forYou));
         if (C.Releases.Count > 0) _body.Children.Add(Shelves.Make("Novità per te", C.Releases));
-        var h = _a.Store.History.Take(14).ToList();
-        if (h.Count > 0) _body.Children.Add(Shelves.ForTracks("Ascoltati di recente", h.Select(_a.Resolve)));
+        var h = TrackFilter.Limit(_a.Store.History.Select(_a.Resolve)).Take(14).ToList();
+        if (h.Count > 0) _body.Children.Add(Shelves.ForTracks("Ascoltati di recente", h));
         var wide = C.GenreShelves.Select(sh => sh.Cards.FirstOrDefault(c => c.Entry?.Kind == Kind.Playlists)?.Entry).Where(e => e != null).Cast<Entry>()
             .Concat(C.Featured.Take(3)).GroupBy(e => e.BrowseId).Select(g => g.First()).Take(4).ToList();
         if (wide.Count > 0) _body.Children.Add(Recommended(wide));

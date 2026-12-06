@@ -27,6 +27,8 @@ public sealed class AppSettings
     public bool Normalize { get; set; }
     /// <summary>Radio infinita: a fine coda accoda brani simili.</summary>
     public bool InfiniteRadio { get; set; } = true;
+    /// <summary>Nasconde i brani più lunghi di questi minuti (0 = nessun limite).</summary>
+    public int MaxTrackMin { get; set; }
     /// <summary>Mostra «mi piace» e «non mi piace» sulla copertina del lettore.</summary>
     public bool CoverActions { get; set; } = true;
     /// <summary>Doppio tocco sulla copertina = mi piace.</summary>

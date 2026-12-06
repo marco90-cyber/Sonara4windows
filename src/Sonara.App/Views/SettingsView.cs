@@ -26,6 +26,10 @@ public sealed class SettingsView : UserControl
         r.Children.Add(K.Tgl(S.ExclusiveOutput, v => { S.ExclusiveOutput = v; S.Save(); }, "Uscita esclusiva WASAPI (bit-perfect, se supportata)"));
 
         r.Children.Add(K.Tgl(S.InfiniteRadio, v => { S.InfiniteRadio = v; S.Save(); }, "Radio infinita (a fine coda accoda brani simili)"));
+        var lims = new[] { 0, 5, 10, 15, 20, 30 };
+        var lim = new ComboBox { ItemsSource = new[] { "Nessun limite", "Oltre 5 min", "Oltre 10 min", "Oltre 15 min", "Oltre 20 min", "Oltre 30 min" }, SelectedIndex = Math.Max(0, Array.IndexOf(lims, S.MaxTrackMin)), Width = 220 };
+        lim.SelectionChanged += (_, _) => { S.MaxTrackMin = lims[Math.Clamp(lim.SelectedIndex, 0, lims.Length - 1)]; S.Save(); };
+        r.Children.Add(Row("Nascondi brani lunghi", lim));
         r.Children.Add(K.Tgl(S.AutoFix, v => { S.AutoFix = v; S.Save(); }, "Correzione brani (sostituisce in automatico l'audio con durata sbagliata)"));
 
         r.Children.Add(Sec("Aspetto"));

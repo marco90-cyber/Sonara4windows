@@ -57,7 +57,7 @@ public sealed class LibraryView : UserControl
             "Preferiti" => Favorites(),
             "Playlist" => Playlists(),
             "Salvati" => Saved(),
-            "Cronologia" => Songs(_a.Store.History.Select(_a.Resolve).ToList(), "La cronologia è vuota.", clear: true),
+            "Cronologia" => Songs(TrackFilter.Limit(_a.Store.History.Select(_a.Resolve)), "La cronologia è vuota.", clear: true),
             "Riepilogo" => Summary(),
             _ => Downloads(),
         };
@@ -76,7 +76,7 @@ public sealed class LibraryView : UserControl
 
     private UIElement Favorites()
     {
-        var all = _a.Store.Favorites.Select(_a.Resolve).ToList();
+        var all = TrackFilter.Limit(_a.Store.Favorites.Select(_a.Resolve));
         if (all.Count == 0) return Msg("Nessun brano preferito. Tocca il cuore su un brano per salvarlo qui.");
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -146,7 +146,7 @@ public sealed class LibraryView : UserControl
     private UIElement OpenPlaylist(MyPlaylist p)
     {
         var st = _a.Store;
-        var tracks = p.Items.Select(_a.Resolve).ToList();
+        var tracks = TrackFilter.Limit(p.Items.Select(_a.Resolve));
         var head = new StackPanel { Margin = new Thickness(28, 4, 28, 10), Spacing = 10 };
         head.Children.Add(K.Clickable(K.T("‹  Tutte le playlist", 13, Pal.Sub), () => { _openPlaylist = null; Build(); }, pad: new Thickness(4)));
         head.Children.Add(K.T(p.Name, 30, Pal.Text, true, 2));
