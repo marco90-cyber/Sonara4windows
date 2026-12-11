@@ -17,7 +17,7 @@ public static class K
         Back = "", Forward = "", Bell = "", Settings = "", Download = "", DownDone = "", More = "", Add = "",
         ThumbUp = "", ThumbDown = "", Queue = "", Lyrics = "\uE90B", Eq = "", Mic = "", Bookmark = "",
         BookmarkFill = "\uE8A4", Refresh = "", Close = "", Folder = "", Person = "", Album = "", Music = "",
-        Compass = "", Chevron = "", Check = "", Delete = "", Radio = "", Swap = "", Timer = "", Full = "", History = "\uE81C";
+        Compass = "", Chevron = "", Check = "", Delete = "", Radio = "", Swap = "", Timer = "", Full = "", History = "\uE81C", Devices = "\uE772";
 
     public static Brush Brush(string hex)
     {
@@ -99,7 +99,7 @@ public static class K
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         if (glyph != null) row.Children.Add(Icon(glyph, 14, fg));
         row.Children.Add(T(text, 14, fg, true));
-        var b = Clickable(row, click, primary ? Pal.Accent : Pal.Card, primary ? K.Brush("#3DE87A") : Pal.Hover, height / 2, new Thickness(20, 0, 20, 0));
+        var b = Clickable(row, click, primary ? Pal.Accent : Pal.Card, primary ? K.Brush("#7DD3FC") : Pal.Hover, height / 2, new Thickness(20, 0, 20, 0));
         b.Height = height;
         return b;
     }

@@ -36,8 +36,6 @@ public sealed class HomeView : UserControl
     private readonly StackPanel _body = new() { Padding = new Thickness(28, 8, 28, 40) };
     private readonly ScrollViewer _scroll;
     private readonly CancellationTokenSource _cts = new();
-    private FavGenres.Genre? _chip;
-    private List<Shelf>? _chipShelves;
     private int _queued;
 
     private AppSettings S => _a.Settings;
@@ -75,30 +73,24 @@ public sealed class HomeView : UserControl
     {
         var offset = _scroll.VerticalOffset;
         _body.Children.Clear();
-        BuildRecentSearches();
-        BuildChips();
-        if (_chip != null)
-        {
-            if (_chipShelves == null) _body.Children.Add(Center(K.Spinner()));
-            else if (_chipShelves.Count == 0) _body.Children.Add(K.T("Nessun suggerimento per questo genere", 13, Pal.Sub));
-            else foreach (var sh in _chipShelves) _body.Children.Add(Shelves.Make(sh));
-            return;
-        }
-        BuildBanner();
+        _body.Children.Add(Greeting());
+        var quick = QuickTiles();
+        if (quick != null) _body.Children.Add(quick);
         var forYou = C.Mixes.Concat(C.Weekly != null ? new[] { C.Weekly } : Array.Empty<ForYouMix>()).ToList();
         if (forYou.Count > 0) _body.Children.Add(MixRow(forYou));
         if (C.Releases.Count > 0) _body.Children.Add(Shelves.Make("Novità per te", C.Releases));
+        var wide = C.GenreShelves.Concat(C.Remote)
+            .SelectMany(sh => sh.Cards.Where(c => c.Entry?.Kind == Kind.Playlists).Take(1).Select(c => c.Entry!))
+            .GroupBy(e => e.BrowseId).Select(g => g.First()).Take(4).ToList();
+        if (wide.Count > 0) _body.Children.Add(Recommended(wide));
+        if (C.Featured.Count > 0) _body.Children.Add(Shelves.ForEntries("In evidenza", C.Featured));
         var h = TrackFilter.Limit(_a.Store.History.Select(_a.Resolve)).Take(14).ToList();
         if (h.Count > 0) _body.Children.Add(Shelves.ForTracks("Ascoltati di recente", h));
-        var wide = C.GenreShelves.Select(sh => sh.Cards.FirstOrDefault(c => c.Entry?.Kind == Kind.Playlists)?.Entry).Where(e => e != null).Cast<Entry>()
-            .Concat(C.Featured.Take(3)).GroupBy(e => e.BrowseId).Select(g => g.First()).Take(4).ToList();
-        if (wide.Count > 0) _body.Children.Add(Recommended(wide));
+        var fav = Taste.ForgottenFavorites(_a.Store.Favorites, _a.Store.Plays, 14);
+        if (fav.Count > 0) _body.Children.Add(Shelves.ForTracks("Preferiti da riascoltare", fav.Select(_a.Resolve)));
         foreach (var sh in C.Personal) _body.Children.Add(Shelves.Make(sh));
         foreach (var sh in C.ArtistShelves) _body.Children.Add(Shelves.Make(sh));
         foreach (var sh in C.GenreShelves) _body.Children.Add(Shelves.Make(sh));
-        var fav = Taste.ForgottenFavorites(_a.Store.Favorites, _a.Store.Plays, 14);
-        if (fav.Count > 0) _body.Children.Add(Shelves.ForTracks("Preferiti da riascoltare", fav.Select(_a.Resolve)));
-        if (C.Featured.Count > 0) _body.Children.Add(Shelves.ForEntries("In evidenza", C.Featured));
         var imps = _a.Imports.All;
         if (imps.Count > 0) _body.Children.Add(Shelves.ForEntries("Importate", imps.Select(i => i.Entry), "Importa…", () => ImportDialog.Show(XamlRoot)));
         else _body.Children.Add(ImportHint());
@@ -121,93 +113,45 @@ public sealed class HomeView : UserControl
 
     private static UIElement Center(UIElement e) { var g = new Grid { Padding = new Thickness(0, 32, 0, 0) }; g.Children.Add(e); return g; }
 
-    private void BuildRecentSearches()
+    private static UIElement Greeting()
     {
-        var s = _a.Store.Searches.Take(4).ToList();
-        if (s.Count == 0) return;
-        var sp = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        sp.Children.Add(K.T("Ricerche recenti", 13, Pal.Sub, true));
-        foreach (var q in s)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            row.Children.Add(K.Icon(K.History, 13, Pal.Sub));
-            row.Children.Add(K.T(q, 14, Pal.Text));
-            sp.Children.Add(K.Clickable(row, () => Nav.Go("search:" + q, () => new SearchView(q)), pad: new Thickness(6, 6, 12, 6)));
-        }
-        _body.Children.Add(sp);
+        var h = DateTime.Now.Hour;
+        var hello = h < 6 ? "Buonanotte" : h < 13 ? "Buongiorno" : h < 18 ? "Buon pomeriggio" : "Buonasera";
+        var t = K.T(hello, 24, Pal.Text, true);
+        t.Margin = new Thickness(0, 12, 0, 12);
+        return t;
     }
 
-    /// <summary>«Home» e i generi preferiti: un tocco mostra brani, playlist e artisti di quel genere.</summary>
-    private void BuildChips()
+    /// <summary>Le scorciatoie in alto: preferiti, mix, ascoltati di recente e classifiche, un tocco e parte la musica.</summary>
+    private UIElement? QuickTiles()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        row.Children.Add(K.Chip("Home", _chip == null, () => PickGenre(null)));
-        var picked = FavGenres.Parse(S.FavGenres);
-        foreach (var g in picked) { var gg = g; row.Children.Add(K.Chip(gg.Label, _chip?.Id == gg.Id, () => PickGenre(_chip?.Id == gg.Id ? null : gg))); }
-        if (picked.Count == 0) row.Children.Add(K.Chip("＋ Scegli i generi", false, () => Nav.Go("settings", () => new SettingsView())));
-        _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Disabled });
-    }
-
-    private async void PickGenre(FavGenres.Genre? g)
-    {
-        _chip = g; _chipShelves = null;
-        Render();
-        if (g == null) return;
-        try
+        var items = new List<(string? Cover, string Title, Action Click)>();
+        var fav = _a.Store.Favorites;
+        if (fav.Count > 0) items.Add((fav[0].Cover, "Brani preferiti", () => _a.Player.PlayList(fav.Select(_a.Resolve).ToList(), 0)));
+        if (C.Mix.Count > 0) items.Add((C.Mix[0].Cover, "Mix quotidiano", PlayMix));
+        var wk = C.Weekly;
+        if (wk != null && wk.Tracks.Count > 0) items.Add((wk.Tracks[0].Cover, wk.Title, () => _a.Player.PlayList(wk.Tracks.Select(_a.Resolve).ToList(), 0)));
+        var hist = _a.Store.History;
+        if (hist.Count > 0) items.Add((hist[0].Cover, "Ascoltati di recente", () => _a.Player.PlayList(hist.Select(_a.Resolve).Take(50).ToList(), 0)));
+        foreach (var e in C.Featured.Take(Math.Max(0, 6 - items.Count))) { var ee = e; items.Add((ee.Thumb, ee.Title, () => Actions.OpenEntry(ee))); }
+        if (items.Count == 0) return null;
+        var g = new Grid { ColumnSpacing = 10, RowSpacing = 10, Margin = new Thickness(0, 0, 0, 20) };
+        for (var c = 0; c < 3; c++) g.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var i = 0; i < items.Count; i++)
         {
-            var l = await Feed.GenreChipShelvesAsync(g, _cts.Token);
-            if (_chip?.Id == g.Id) { _chipShelves = l; Render(); }
+            if (i % 3 == 0) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var it = items[i];
+            var row = new Grid { Height = 56, ColumnSpacing = 12 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(K.Cover(it.Cover, 56, 8));
+            var t = K.T(it.Title, 14, Pal.Text, true);
+            Grid.SetColumn(t, 1); row.Children.Add(t);
+            var tile = K.Clickable(row, it.Click, Pal.Card, Pal.Hover, 8);
+            Grid.SetRow(tile, i / 3); Grid.SetColumn(tile, i % 3);
+            g.Children.Add(tile);
         }
-        catch (Exception) { }
-    }
-
-    private void BuildBanner()
-    {
-        var mix = C.Mix;
-        var grid = new Grid { Height = 210, CornerRadius = new CornerRadius(18), Margin = new Thickness(0, 12, 0, 8) };
-        grid.Background = new LinearGradientBrush
-        {
-            StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1),
-            GradientStops =
-            {
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x12, 0x3B, 0x27), Offset = 0 },
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x1B, 0x1B, 0x3A), Offset = 0.6 },
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x3A, 0x16, 0x4A), Offset = 1 },
-            },
-        };
-        // le copertine del mix, sfumate, sul lato destro
-        if (mix.Count > 0)
-        {
-            var covers = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Opacity = 0.55 };
-            foreach (var t in mix.Take(3)) covers.Children.Add(K.Cover(t.Cover, 210, 0));
-            grid.Children.Add(covers);
-            grid.Children.Add(new Border
-            {
-                Background = new LinearGradientBrush
-                {
-                    StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0),
-                    GradientStops =
-                    {
-                        new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x14, 0x24, 0x30), Offset = 0 },
-                        new GradientStop { Color = Windows.UI.Color.FromArgb(230, 0x14, 0x24, 0x30), Offset = 0.45 },
-                        new GradientStop { Color = Windows.UI.Color.FromArgb(40, 0x14, 0x24, 0x30), Offset = 1 },
-                    },
-                },
-            });
-        }
-        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(36, 0, 0, 0), Spacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
-        left.Children.Add(K.T("IL TUO MIX QUOTIDIANO", 11, K.Brush("#D4D4DC"), true));
-        left.Children.Add(new TextBlock { Text = "La tua musica, oggi.", FontSize = 34, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = K.Brush("#FFFFFF") });
-        left.Children.Add(K.T(
-            mix.Count > 0 ? "Una selezione creata per accompagnare la tua giornata."
-            : C.MixLoading ? "Sto preparando il tuo mix…"
-            : "Scegli i tuoi generi o artisti preferiti: il mix nasce da lì.", 14, K.Brush("#D4D4DC")));
-        var play = K.Pill(mix.Count > 0 ? "Ascolta ora" : C.MixLoading ? "Un momento…" : "Scegli i generi",
-            () => { if (mix.Count > 0 || !C.MixLoading) PlayMix(); }, true, mix.Count > 0 ? K.Play : null);
-        play.HorizontalAlignment = HorizontalAlignment.Left; play.Margin = new Thickness(0, 8, 0, 0);
-        left.Children.Add(play);
-        grid.Children.Add(left);
-        _body.Children.Add(grid);
+        return g;
     }
 
     private void PlayMix()

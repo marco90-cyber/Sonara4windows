@@ -17,7 +17,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" Text="{x:Bind Number}" Visibility="{x:Bind NumberVis, Mode=OneWay}"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" FontSize="13"/>
-            <FontIcon Grid.Column="0" Glyph="&#xE767;" FontSize="14" Foreground="#1ED760"
+            <FontIcon Grid.Column="0" Glyph="&#xE767;" FontSize="14" Foreground="#38BDF8"
                       Visibility="{x:Bind PlayingVis, Mode=OneWay}" HorizontalAlignment="Center"/>
             <Border Grid.Column="1" Width="44" Height="44" CornerRadius="6" Background="#22888888">
                 <Border.Child>
@@ -29,7 +29,7 @@
                            Foreground="{x:Bind TitleBrush, Mode=OneWay}"/>
                 <TextBlock Text="{x:Bind Artist}" FontSize="12" Opacity="0.65" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
-            <FontIcon Grid.Column="3" Glyph="&#xE73E;" FontSize="14" Foreground="#1ED760"
+            <FontIcon Grid.Column="3" Glyph="&#xE73E;" FontSize="14" Foreground="#38BDF8"
                       Visibility="{x:Bind DownVis, Mode=OneWay}" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="4" Text="{x:Bind Duration}" FontSize="12" Opacity="0.65" VerticalAlignment="Center" MinWidth="40" TextAlignment="Right"/>
             <Button Grid.Column="5" Command="{x:Bind FavCmd}" Background="Transparent" BorderThickness="0" Padding="9">

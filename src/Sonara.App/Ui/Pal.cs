@@ -25,15 +25,15 @@ public static class Pal
         Light = light;
         if (!light)
         {
-            Bg = B("#0B0B0D"); Side = B("#08080A"); Panel = B("#111114"); Card = B("#18181C"); Hover = B("#26262C"); Line = B("#26262B");
-            Text = B("#FFFFFF"); Sub = B("#A0A0AB");
+            Bg = B("#000000"); Side = B("#0F0F16"); Panel = B("#0F0F16"); Card = B("#1A1A26"); Hover = B("#242432"); Line = B("#242432");
+            Text = B("#F3F3F7"); Sub = B("#A9A9BC");
         }
         else
         {
-            Bg = B("#F4F4F6"); Side = B("#EBEBEF"); Panel = B("#FFFFFF"); Card = B("#FFFFFF"); Hover = B("#E3E3E8"); Line = B("#D8D8DE");
+            Bg = B("#E4E4EA"); Side = B("#FFFFFF"); Panel = B("#FFFFFF"); Card = B("#FFFFFF"); Hover = B("#E3E3E8"); Line = B("#D8D8DE");
             Text = B("#111114"); Sub = B("#5E5E69");
         }
-        Accent = B("#1ED760"); OnAccent = B("#06130A"); Red = B("#E5484D"); Transparent = new SolidColorBrush(Colors.Transparent);
-        AccentColor = Color.FromArgb(255, 0x1E, 0xD7, 0x60);
+        Accent = B(light ? "#0284C7" : "#38BDF8"); OnAccent = B(light ? "#FFFFFF" : "#06121A"); Red = B("#E5484D"); Transparent = new SolidColorBrush(Colors.Transparent);
+        AccentColor = light ? Color.FromArgb(255, 0x02, 0x84, 0xC7) : Color.FromArgb(255, 0x38, 0xBD, 0xF8);
     }
 }

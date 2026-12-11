@@ -12,7 +12,8 @@ public sealed class PlayerBar : UserControl
     private readonly AppServices _a = AppServices.I;
     private readonly Border _cover = new() { Width = 56, Height = 56, CornerRadius = new CornerRadius(8), Background = Pal.Card };
     private readonly TextBlock _title = K.T("", 14, Pal.Text, true), _artist = K.T("", 12, Pal.Sub);
-    private readonly FontIcon _heart, _vol;
+    private readonly FontIcon _up, _down, _vol;
+    private readonly TextBlock _quality = K.T("", 11, Pal.Sub);
     private readonly Slider _volume;
     private readonly Border _meter = new() { Height = 4, CornerRadius = new CornerRadius(2), Background = Pal.Accent, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
     private readonly FontIcon _sleep;
@@ -38,7 +39,7 @@ public sealed class PlayerBar : UserControl
 
     public PlayerBar()
     {
-        var g = new Grid { Padding = new Thickness(16, 0, 16, 0), Background = Pal.Panel, BorderBrush = Pal.Line, BorderThickness = new Thickness(0, 1, 0, 0) };
+        var g = new Grid { Padding = new Thickness(16, 0, 16, 0), Background = Pal.Panel, CornerRadius = new CornerRadius(12) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 220 });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star), MinWidth = 320 });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 260 });
@@ -51,14 +52,18 @@ public sealed class PlayerBar : UserControl
         var tx = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
         tx.Children.Add(_title); tx.Children.Add(_artist);
         Grid.SetColumn(tx, 1); left.Children.Add(tx);
-        var heartB = K.IconBtn(K.Heart, () => { if (_a.Player.Current is Track t) _a.Store.ToggleFavorite(t); }, 16, "Preferito");
-        _heart = (FontIcon)heartB.Child;
-        Grid.SetColumn(heartB, 2); left.Children.Add(heartB);
+        var upB = K.IconBtn(K.ThumbUp, () => { if (_a.Player.Current is Track t) _a.Store.ToggleFavorite(t); }, 16, "Mi piace", null, 40);
+        var downB = K.IconBtn(K.ThumbDown, () => { if (_a.Player.Current is Track t) _a.Store.ToggleDislike(t); }, 16, "Non mi piace", null, 40);
+        _up = (FontIcon)upB.Child; _down = (FontIcon)downB.Child;
+        var thumbs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { upB, downB } };
+        Grid.SetColumn(thumbs, 2); left.Children.Add(thumbs);
         g.Children.Add(left);
 
         var center = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Margin = new Thickness(12, 0, 12, 0) };
         center.Children.Add(new TransportControls(40));
         center.Children.Add(new SeekBar());
+        _quality.HorizontalAlignment = HorizontalAlignment.Center;
+        center.Children.Add(_quality);
         Grid.SetColumn(center, 1); g.Children.Add(center);
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -96,7 +101,9 @@ public sealed class PlayerBar : UserControl
         if (url != _coverUrl) { _coverUrl = url; K.SetCover(_cover, url, 160); }
         var fav = t != null && _a.Store.IsFavorite(t.VideoId);
         _sleep.Foreground = _a.Player.SleepAt != null || _a.Player.SleepAtEnd ? Pal.Accent : Pal.Text;
-        _heart.Glyph = fav ? K.HeartFill : K.Heart;
-        _heart.Foreground = fav ? Pal.Accent : Pal.Text;
+        var dis = t != null && _a.Store.IsDisliked(t.VideoId);
+        _up.Foreground = fav ? Pal.Accent : Pal.Text;
+        _down.Foreground = dis ? Pal.Red : Pal.Text;
+        _quality.Text = t == null ? "" : _a.Player.Loading ? "Caricamento…" : _a.Player.QualityText;
     }
 }

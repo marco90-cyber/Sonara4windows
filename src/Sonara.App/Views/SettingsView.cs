@@ -35,7 +35,6 @@ public sealed class SettingsView : UserControl
         r.Children.Add(Sec("Aspetto"));
         r.Children.Add(K.Tgl(S.LightTheme, v => { S.LightTheme = v; S.Save(); _ = K.Info(XamlRoot, "Tema", "Il tema cambia al prossimo avvio di Sonara."); }, "Tema chiaro"));
 
-        r.Children.Add(K.Tgl(S.CoverActions, v => { S.CoverActions = v; S.Save(); }, "«Mi piace» e «Non mi piace» sulla copertina del lettore"));
         r.Children.Add(K.Tgl(S.DoubleTapLike, v => { S.DoubleTapLike = v; S.Save(); }, "Doppio tocco sulla copertina = mi piace"));
         r.Children.Add(K.Tgl(S.CheckUpdates, v => { S.CheckUpdates = v; S.Save(); }, "Controlla gli aggiornamenti all'avvio"));
 

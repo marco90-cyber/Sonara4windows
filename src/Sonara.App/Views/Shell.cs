@@ -16,19 +16,19 @@ public sealed class Shell : UserControl
     private readonly FontIcon _back, _fwd;
     private readonly Border _backB, _fwdB;
     private readonly Border _bell;
-    private readonly Grid _root = new() { Background = Pal.Bg };
+    private readonly Grid _root = new() { Background = Pal.Bg, Padding = new Thickness(8), RowSpacing = 8, ColumnSpacing = 8 };
     private CancellationTokenSource? _suggest;
 
     public Shell()
     {
         _root.RowDefinitions.Add(new RowDefinition());
-        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(88) });
-        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(232) });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(96) });
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
         _root.ColumnDefinitions.Add(new ColumnDefinition());
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(330) });
 
         // sidebar
-        var side = new Grid { Background = Pal.Side };
+        var side = new Grid { Background = Pal.Side, CornerRadius = new CornerRadius(12) };
         side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         side.RowDefinitions.Add(new RowDefinition());
         var top = new StackPanel { Padding = new Thickness(12, 12, 12, 4), Spacing = 6 };
@@ -48,7 +48,7 @@ public sealed class Shell : UserControl
         Grid.SetRowSpan(side, 1);
 
         // centro
-        var mid = new Grid();
+        var mid = new Grid { Background = Pal.Panel, CornerRadius = new CornerRadius(12) };
         mid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(56) });
         mid.RowDefinitions.Add(new RowDefinition());
         mid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -78,8 +78,10 @@ public sealed class Shell : UserControl
             Nav.Go("search:" + q, () => new SearchView(q));
         };
         Grid.SetColumn(box, 1); bar.Children.Add(box);
-        _bell = K.IconBtn(K.Bell, () => ShowActivity(), 16, "Attività");
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { _bell, K.IconBtn(K.Settings, () => Nav.Go("settings", () => new SettingsView()), 16, "Impostazioni") } };
+        Border? connectB = null;
+        connectB = K.Pill("Connect", () => ShowConnect(connectB!), false, K.Devices, 40);
+        _bell = K.IconBtn(K.Download, () => ShowActivity(), 16, "Importa playlist");
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { connectB!, _bell, K.IconBtn(K.Settings, () => Nav.Go("settings", () => new SettingsView()), 16, "Impostazioni") } };
         Grid.SetColumn(right, 2); bar.Children.Add(right);
         mid.Children.Add(bar);
         Grid.SetRow(_center, 1); mid.Children.Add(_center);
@@ -87,7 +89,7 @@ public sealed class Shell : UserControl
         Grid.SetColumn(mid, 1); _root.Children.Add(mid);
 
         // pannello destro
-        var rp = new Border { Background = Pal.Panel, Child = new NowPlayingPanel() };
+        var rp = new Border { Background = Pal.Panel, CornerRadius = new CornerRadius(12), Child = new NowPlayingPanel() };
         Grid.SetColumn(rp, 2); _root.Children.Add(rp);
 
         // barra player
@@ -214,6 +216,13 @@ public sealed class Shell : UserControl
             foreach (var i in _a.Imports.All) Row(i.Entry);
             foreach (var e in _a.Store.Saved) Row(e);
         });
+    }
+
+    /// <summary>Sonara Connect: accensione, abbinamento e telefoni collegati, a portata di mano dalla barra in alto.</summary>
+    private void ShowConnect(FrameworkElement anchor)
+    {
+        var fl = new Flyout { Content = new ScrollViewer { Content = new ConnectSettings { MaxWidth = 400 }, MaxHeight = 520 } };
+        fl.ShowAt(anchor);
     }
 
     private void ShowActivity()
